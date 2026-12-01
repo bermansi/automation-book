@@ -21,8 +21,8 @@ cd /d "%PROJECT_DIR%"
 
 echo.
 echo Automation Book build started.
-echo Supply five DOCX paths in chapter order, a chapter folder, or one combined DOCX.
-echo With no arguments the helper uses private-source\chapters\chapter-1.docx through chapter-5.docx.
+echo Supply a chapter folder, canonical chapter-N.docx files, or one combined DOCX.
+echo With no arguments the helper uses the active list in private-source\chapters\chapters.json.
 echo Keep this window open until validation finishes.
 
 set "PYTHON_CMD="

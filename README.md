@@ -1,20 +1,10 @@
+> עדכון: רשימת הפרקים כעת גמישה. להוספה/הסרה ולמבנה Word של פרק חדש ראו [CHAPTERS_HE.md](CHAPTERS_HE.md). הרשימה הפעילה נמצאת ב־private-source/chapters/chapters.json; ההסברים הישנים על חמישה קבצים מתארים את פרקי הספר הנוכחיים בלבד.
+
 # Automation and Integrated Systems Exercise Book
 
-This project builds a Hebrew GitHub Pages exercise book from **five Word files,
-one per chapter (פרק 1–5)**. Put them in `private-source/chapters/` as
-`chapter-1.docx` through `chapter-5.docx`, then run `bash BUILD_SITE.sh`.
-You can instead pass five quoted paths in chapter order, or use five explicit
-`--chapter "NUMBER=/path/file.docx"` assignments. See [UPDATE_ON_MAC.md](UPDATE_ON_MAC.md)
-for copyable commands, setup, and publishing instructions.
+This project builds a Hebrew GitHub Pages exercise book from the active Word chapters listed in `private-source/chapters/chapters.json`. The current private handoff includes five revised October 2026 chapters and a complete rebuilt 89-question website in `docs/`. Earlier approved formula and formatting corrections have been merged into these sources.
 
-The supplied website in `docs/` has **89 public questions**. This archive includes all five October 2026
-Word sources under `private-source/chapters/`. Rebuilding imports all current questions from
-your sources; the total is not fixed. The former single combined Word input is
-still supported. Word sources stay private and are excluded from publication.
-
-The present site keeps the questions, solutions, and images from the supplied
-public ZIP. Sigal's requested changes affect only the interface: the redundant
-opening book plan is removed, and the sidebar is titled `תוכן העניינים`.
+See [RUN_HE.md](RUN_HE.md) for local checking and publication commands, [VALIDATION_NOTES_HE.md](VALIDATION_NOTES_HE.md) for this update, and [CHAPTERS_HE.md](CHAPTERS_HE.md) to add or remove chapters. The chapter count and question count are not fixed. Default builds process the entire active list.
 
 The current importer discovers chapters, sections, questions, and solutions
 from each Word document’s structure. It no longer depends on fixed Pandoc block
@@ -136,7 +126,7 @@ building, checking, and publication procedure.
 ## Current publication rules
 
 - The included public website contains 89
-  questions, including questions 2.2.5 and 5.6.1 and the mean-shift question
+  questions, including questions 2.2.4 and 5.6.1 and the mean-shift question
   3.2.3.
 - Question 3.2.2 contains the corrected K-means initialization from the 2026
   exam solution.

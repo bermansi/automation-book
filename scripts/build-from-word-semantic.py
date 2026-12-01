@@ -53,7 +53,7 @@ W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 XML = "http://www.w3.org/XML/1998/namespace"
 NS = {"w": W}
 HEBREW_RE = re.compile(r"[\u0590-\u05FF]")
-CHAPTER_RE = re.compile(r"^פרק\s+([1-5])\b\s*(.*)$")
+CHAPTER_RE = re.compile(r"^פרק\s+([1-9]\d*)\b\s*(.*)$")
 MANUAL_QUESTION_RE = re.compile(r"^(\d+\.\d+\.\d+[א-ת]?)(?:(?:[.)]\s*|\s+)(.*))?$")
 CHAPTER4_SECTION_RE = re.compile(r"^(4\.\d+)\s+(.+)$")
 CHAPTER4_QUESTION_RE = re.compile(r"^(\d+)[.)]\s+(.+)$")
@@ -203,6 +203,8 @@ def add_list_format_marker(paragraph: etree._Element) -> None:
 
 def word_numbering_formats(archive: zipfile.ZipFile) -> Dict[Tuple[str, int], str]:
     """Return Word numbering formats keyed by (numId, level)."""
+    if "word/numbering.xml" not in archive.namelist():
+        return {}
     numbering = etree.fromstring(archive.read("word/numbering.xml"))
     num_to_abstract = {
         node.get(qn("numId")): node.find("w:abstractNumId", NS).get(qn("val"))
@@ -527,6 +529,10 @@ def semantic_structure(source: Path, marked_output: Path) -> Structure:
         if body is None:
             raise SystemExit("The Word file has no document body")
 
+        fmt_spec = importlib.util.spec_from_file_location("book_word_format", SCRIPT_DIR / "word_format.py")
+        fmt = importlib.util.module_from_spec(fmt_spec)
+        fmt_spec.loader.exec_module(fmt)
+        fmt.normalize(root)
         records: List[ParagraphRecord] = []
         paragraph_index = -1
         current_chapter: Optional[str] = None
@@ -610,7 +616,7 @@ def semantic_structure(source: Path, marked_output: Path) -> Structure:
                 continue
 
             chapter = record.chapter
-            if chapter in {"1", "2", "3"}:
+            if chapter and chapter not in {"4", "5"}:
                 explicit = MANUAL_QUESTION_RE.match(text)
                 if explicit and explicit.group(1).startswith(chapter + "."):
                     question_id = explicit.group(1)
@@ -620,6 +626,24 @@ def semantic_structure(source: Path, marked_output: Path) -> Structure:
                         int(re.match(r"\d+", question_id.rsplit(".", 1)[1]).group()),
                     )
                     add_question(question_id, chapter, section_id, explicit.group(2) or "", record)
+                    continue
+
+                # Standard structure for new chapters: Heading2 = subsection,
+                # Heading3 = question. Existing Word multilevel lists remain supported.
+                if record.style == "Heading2":
+                    match = re.match(r"^(\d+\.\d+)\s+(.+)$", text)
+                    if match and match.group(1).split(".")[0] != chapter:
+                        raise SystemExit(f"Subsection does not belong to chapter {chapter}: {text}")
+                    section_counter[chapter] += 1
+                    section_id = match.group(1) if match else f"{chapter}.{section_counter[chapter]}"
+                    section_counter[chapter] = int(section_id.split(".")[1])
+                    current_section[chapter] = section_id
+                    add_section(section_id, chapter, match.group(2) if match else text, record)
+                    continue
+                if record.style == "Heading3" and current_section.get(chapter):
+                    section_id = current_section[chapter]
+                    question_counter[section_id] += 1
+                    add_question(f"{section_id}.{question_counter[section_id]}", chapter, section_id, text, record)
                     continue
 
                 if chapter not in structural_num and record.level == 1 and record.num_id:
@@ -729,7 +753,9 @@ def semantic_structure(source: Path, marked_output: Path) -> Structure:
             # one Word list ID, so discover that repeated list semantically and
             # use the next paragraph as the implicit answer boundary when
             # needed.
-            if question.id in {"1.7.1", "1.7.5"}:
+            standalone_solutions = [record for record in body_records
+                                    if re.fullmatch(r"פתרון\s*[:：]?", record.text.strip())]
+            if question.id in {"1.7.1", "1.7.5"} and len(standalone_solutions) != 1:
                 level_zero_by_list: Dict[str, List[ParagraphRecord]] = defaultdict(list)
                 for record in records[question.paragraph_index + 1 : end_index]:
                     if record.level == 0 and record.num_id:
@@ -774,6 +800,14 @@ def semantic_structure(source: Path, marked_output: Path) -> Structure:
                 for record in records[question.paragraph_index + 1 : end_index]
                 if solution_marker(record.text)
             ]
+            # A collected solution may begin with a separate פתרון followed by
+            # א. פתרון ...; that labelled heading is not a second solution.
+            solutions = [record for record in solutions
+                         if not (re.match(r"^א\s*\.", record.text)
+                                 and any(prev.paragraph_index < record.paragraph_index
+                                         and not any(r.num_id and r.level == 0
+                                                     for r in records[prev.paragraph_index + 1:record.paragraph_index])
+                                         for prev in standalone_solutions))]
             # The older reactor source has no explicit solution marker. The
             # prompt precedes the solution's variable table and worked outputs.
             if not solutions and question.id == "2.2.1":
@@ -805,7 +839,7 @@ def semantic_structure(source: Path, marked_output: Path) -> Structure:
                 question.draft = True
                 continue
 
-            grouped = len(solutions) > 1 or question.chapter == "5"
+            grouped = len(solutions) > 1
             if not grouped:
                 solution = solutions[0]
                 marker = f"[[ABSOLUTION:{question.id}:main]]"
@@ -954,6 +988,50 @@ def question_sort_key(question: QuestionRecord) -> Tuple[int, ...]:
     return tuple(values)
 
 
+CONTENT_PATTERNS = {
+    "2.1.1": "בקר השק", "2.1.2": "בקר למקרר תעשייתי",
+    "2.2.1": "ערבוב והזרמת שני חומרים", "2.2.2": "בקר לשער",
+    "2.2.3": "האכלת כלב", "2.2.4": "לבקרת אקלים",
+    "2.2.5": "מערכת ריסוס ענבים",
+}
+
+
+def content_key(number: str, html: str) -> str:
+    if number.startswith("2."):
+        text = BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
+        for key, pattern in CONTENT_PATTERNS.items():
+            if pattern in text:
+                return key
+        return "new:" + number
+    return number
+
+
+def attach_collected_part_visuals(html: str, question_id: str, visuals: dict) -> str:
+    soup = BeautifulSoup(html, "html.parser")
+    # Insert into the matching answer only; do not discard other answers' images.
+    for (number, label), keys in PART_VISUALS.items():
+        if number != question_id:
+            continue
+        candidates = [tag for tag in soup.find_all("p")
+                      if re.match(r"^" + re.escape(label) + r"[.)]\s*", tag.get_text().strip())]
+        if len(candidates) != 1:
+            continue
+        start = candidates[0]
+        siblings = list(start.next_siblings)
+        selected = [start]
+        for tag in siblings:
+            if isinstance(tag, Tag) and re.match(r"^[א-ת][.)]\s*", tag.get_text().strip()):
+                break
+            selected.append(tag)
+        fragment = "".join(str(tag) for tag in selected)
+        replacement = BeautifulSoup(legacy.attach_word_visuals(fragment, keys, visuals), "html.parser")
+        for tag in list(replacement.contents):
+            start.insert_before(tag)
+        for tag in selected:
+            tag.extract()
+    return str(soup)
+
+
 def build_exercises(
     structure: Structure,
     children: Sequence[Tag],
@@ -980,15 +1058,17 @@ def build_exercises(
             )
             solution_html = legacy.attach_word_visuals(
                 solution_html,
-                REGULAR_VISUALS.get(question.id, ()),
+                REGULAR_VISUALS.get(content_key(question.id, question_html), ()),
                 visuals,
             )
+            solution_html = attach_collected_part_visuals(solution_html, question.id, visuals)
             if not question_html.strip() or not solution_html.strip():
                 raise SystemExit(f"Empty question or solution after semantic import: {question.id}")
             exercise = {
                 "id": legacy.exercise_id(question.id),
                 "number": question.id,
                 "section": question.section,
+                "contentKey": content_key(question.id, question_html),
                 "title": question.title,
                 "questionHtml": question_html,
                 "solutionHtml": solution_html,
@@ -1234,38 +1314,64 @@ def build_data(
 
 
 def resolve_sources(sources: Sequence[Path], chapter_args: Sequence[str]) -> List[Tuple[Optional[str], Path]]:
-    """Resolve explicit chapter assignments before touching generated output."""
+    """Build exactly the active sources, without renumbering remaining chapters."""
+    def number(value):
+        if not re.fullmatch(r"[1-9]\d*", value):
+            raise SystemExit(f"Invalid chapter number: {value}")
+        return value
+    mapping = {}
+    def add(n, path):
+        n = number(str(n))
+        if n in mapping:
+            raise SystemExit(f"Duplicate chapter assignment: {n}")
+        mapping[n] = Path(path).expanduser().resolve()
     if chapter_args:
         if sources:
             raise SystemExit("Use positional sources OR --chapter NUMBER=FILE, not both.")
-        mapping = {}
         for value in chapter_args:
-            number, separator, filename = value.partition("=")
-            if not separator or number not in set("12345") or not filename:
-                raise SystemExit("Expected --chapter NUMBER=FILE with NUMBER from 1 to 5.")
-            if number in mapping:
-                raise SystemExit(f"Duplicate chapter assignment: {number}")
-            mapping[number] = Path(filename).expanduser().resolve()
-        if set(mapping) != set("12345"):
-            raise SystemExit("Split input requires all five chapters (1–5).")
-        resolved = [(number, mapping[number]) for number in "12345"]
+            n, separator, filename = value.partition("=")
+            if not separator or not filename:
+                raise SystemExit("Expected --chapter NUMBER=FILE")
+            add(n, filename)
     else:
-        sources = [path.expanduser().resolve() for path in sources]
+        sources = [p.expanduser().resolve() for p in sources]
         if not sources:
             folder = SCRIPT_DIR.parent / "private-source" / "chapters"
-            if folder.exists():
-                sources = [folder]
-            else:
-                sources = [SCRIPT_DIR.parent / "private-source" / "Automation_book_current.docx"]
+            sources = [folder] if folder.exists() else [SCRIPT_DIR.parent / "private-source" / "Automation_book_current.docx"]
         if len(sources) == 1 and sources[0].is_dir():
-            sources = [sources[0] / f"chapter-{number}.docx" for number in "12345"]
-        if len(sources) not in {1, 5}:
-            raise SystemExit("Supply one combined DOCX, a chapter folder, or five DOCX files in chapter order.")
-        resolved = [(str(i), path) for i, path in enumerate(sources, 1)] if len(sources) == 5 else [(None, sources[0])]
+            folder = sources[0]
+            manifest = folder / "chapters.json"
+            if manifest.exists():
+                config = json.loads(manifest.read_text(encoding="utf-8"))
+                for item in config["chapters"]:
+                    path = (folder / item["file"]).resolve()
+                    if not path.is_relative_to(folder):
+                        raise SystemExit("Chapter source must be inside the chapter folder")
+                    add(item["number"], path)
+            else:
+                for path in folder.glob("chapter-*.docx"):
+                    m = re.fullmatch(r"chapter-([1-9]\d*)\.docx", path.name)
+                    if m:
+                        add(m.group(1), path)
+        elif len(sources) == 1:
+            return _check_sources([(None, sources[0])])
+        else:
+            # Canonical filenames keep chapter IDs stable even after removing a chapter.
+            for path in sources:
+                m = re.fullmatch(r"chapter-([1-9]\d*)\.docx", path.name)
+                if not m:
+                    raise SystemExit("Use --chapter NUMBER=FILE for noncanonical filenames")
+                add(m.group(1), path)
+    if not mapping:
+        raise SystemExit("No active chapter sources; refusing to build an empty book")
+    return _check_sources([(n, mapping[n]) for n in sorted(mapping, key=int)])
+
+
+def _check_sources(resolved):
     for _, path in resolved:
         if not path.is_file() or path.suffix.lower() != ".docx":
             raise SystemExit(f"Word source not found or not a DOCX: {path}")
-    if len({path.resolve() for _, path in resolved}) != len(resolved):
+    if len({p for _, p in resolved}) != len(resolved):
         raise SystemExit("Each chapter must use a different Word file.")
     return resolved
 
@@ -1299,7 +1405,7 @@ def prepare_chapter(source: Path, number: str, destination: Path) -> Path:
                 style = etree.SubElement(properties, qn("pStyle"))
             style.set(qn("val"), "Heading1")
         else:
-            title = next(chapter["title"] for chapter in legacy.CHAPTERS if chapter["number"] == number)
+            title = next((chapter["title"] for chapter in legacy.CHAPTERS if chapter["number"] == number), f"פרק {number}")
             paragraph = etree.Element(qn("p"))
             properties = etree.SubElement(paragraph, qn("pPr"))
             etree.SubElement(properties, qn("pStyle")).set(qn("val"), "Heading1")
@@ -1315,7 +1421,7 @@ def prepare_chapter(source: Path, number: str, destination: Path) -> Path:
 def combine_chapter_data(results: Sequence[Tuple[str, dict, Path]], docs_dir: Path) -> dict:
     """Merge independent builds; Word files commonly each contain image1.png."""
     data = {
-        "source": "private Word sources (five chapter files; ignored by Git)",
+        "source": "private Word sources (active chapter files; ignored by Git)",
         "build": "semantic-word-structure-v2-multi-word-pandoc-word-drawings-rtl",
         "notes": results[0][1]["notes"],
         "structure": {"discoveredQuestions": 0, "publishedQuestions": 0,
@@ -1359,9 +1465,9 @@ def combine_chapter_data(results: Sequence[Tuple[str, dict, Path]], docs_dir: Pa
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build from one combined Word or five chapter Word files.")
-    parser.add_argument("source", nargs="*", type=Path, help="One DOCX, chapter folder, or five DOCX paths in chapter order")
-    parser.add_argument("--chapter", action="append", default=[], metavar="NUMBER=FILE", help="Explicit mapping; repeat for all five chapters")
+    parser = argparse.ArgumentParser(description="Build from one combined Word or a configurable set of chapter Word files.")
+    parser.add_argument("source", nargs="*", type=Path, help="One combined DOCX, active chapter folder, or canonical chapter-N.docx files")
+    parser.add_argument("--chapter", action="append", default=[], metavar="NUMBER=FILE", help="Explicit mapping; repeat for every active chapter")
     parser.add_argument("--out", type=Path, default=Path("docs"))
     args = parser.parse_args()
     sources = resolve_sources(args.source, args.chapter)

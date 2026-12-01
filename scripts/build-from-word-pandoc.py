@@ -698,6 +698,7 @@ def render_word_visuals(source: Path, docs_dir: Path, temp_dir: Path) -> Dict[st
 
 def normalize_text_string(text: str) -> str:
     text = text.translate(PRIVATE_CHAR_MAP)
+    text = text.replace("t®¥", "t→∞").replace("t ® ¥", "t→∞")
     # Word embeds complete LTR expressions; HTML uses semantic LTR spans instead.
     text = re.sub(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", text)
     text = text.replace("\u00a0", " ")
@@ -955,7 +956,54 @@ def join_ltr_atoms(soup: BeautifulSoup) -> None:
             break
 
 
+def balance_ltr_brackets(soup: BeautifulSoup) -> None:
+    """Keep prose parentheses outside isolates and function brackets together.
+
+    Word can split x_d or a closing bracket across styled runs. Work on the
+    boundary text nodes, preserving the subscript and emphasis elements.
+    Whole formula/code lines already have an LTR parent and use their own grammar.
+    """
+    for span in list(soup.find_all(class_="ltr-inline")):
+        if span.parent is None or span.find(class_="math"):
+            continue
+        parent = span.find_parent(lambda tag: isinstance(tag, Tag) and
+            bool({"formula-line", "word-code", "math"} & set(tag.get("class", []))))
+        if parent:
+            continue
+        for opening, closing in [("(", ")"), ("[", "]"), ("{", "}")]:
+            text = span.get_text("", strip=False)
+            # A bracket around Hebrew prose is not part of the English isolate.
+            while text.startswith(opening) and text.count(opening) > text.count(closing):
+                node = next((n for n in span.descendants if isinstance(n, NavigableString) and str(n)), None)
+                if node is None:break
+                node.replace_with(NavigableString(str(node)[1:]))
+                span.insert_before(NavigableString(opening))
+                text = span.get_text("", strip=False)
+            while text.endswith(closing) and text.count(closing) > text.count(opening):
+                node = next((n for n in reversed(list(span.descendants)) if isinstance(n, NavigableString) and str(n)), None)
+                if node is None:break
+                node.replace_with(NavigableString(str(node)[:-1]))
+                span.insert_after(NavigableString(closing))
+                text = span.get_text("", strip=False)
+            # A function's closing bracket may be in a separate bold Word run.
+            while text.count(opening) > text.count(closing):
+                nxt = span.next_sibling
+                if isinstance(nxt, NavigableString) and str(nxt).startswith(closing):
+                    span.append(NavigableString(closing))
+                    nxt.replace_with(NavigableString(str(nxt)[1:]))
+                elif isinstance(nxt, Tag) and nxt.get_text("", strip=False) == closing:
+                    span.append(nxt.extract())
+                else:
+                    break
+                text = span.get_text("", strip=False)
+        if not span.get_text("", strip=False) and not span.find("img"):
+            span.decompose()
+
+
 def postprocess_soup(soup: BeautifulSoup) -> None:
+    # Word indentation is not a semantic quotation/callout in this exercise book.
+    for quote in list(soup.find_all("blockquote")):
+        quote.unwrap()
     # Set safe RTL defaults on semantic text blocks.
     for tag in soup.find_all(RTL_TEXT_TAGS):
         tag["dir"] = "rtl"
@@ -969,6 +1017,7 @@ def postprocess_soup(soup: BeautifulSoup) -> None:
     isolate_ltr_text(soup)
     merge_ltr_fragments(soup)
     join_ltr_atoms(soup)
+    balance_ltr_brackets(soup)
     promote_formula_lines(soup)
     promote_code_blocks(soup)
 

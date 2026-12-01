@@ -1,3 +1,5 @@
+> עדכון: רשימת הפרקים כעת גמישה. להוספה/הסרה ולמבנה Word של פרק חדש ראו [CHAPTERS_HE.md](CHAPTERS_HE.md). הרשימה הפעילה נמצאת ב־private-source/chapters/chapters.json; ההסברים הישנים על חמישה קבצים מתארים את פרקי הספר הנוכחיים בלבד.
+
 # Course Manager Guide: Updating the Exercise Book
 
 This guide is for a course manager who is not a programmer.
@@ -38,12 +40,11 @@ The five inputs are always rebuilt together; the public numbering stays the same
 
 The supplied ZIP already contains a validated 89-question website rebuilt from the supplied
 five October 2026 Word sources, which are included in `private-source/chapters/`. Extract it into a new folder and open `docs/index.html`
-to inspect the current public book before publishing. Check questions 2.2.5
+to inspect the current public book before publishing. Check questions 2.2.4
 and 5.6.1 and their solutions, several diagrams and tables, the RTL/LTR text,
 and the sidebar title. The opening book plan should no longer be present.
 
-The generated public question data and images are preserved from the supplied
-ZIP. For future edits to Word, run `BUILD_SITE_WINDOWS.bat` and inspect its
+The public question data has been rebuilt from all five revised private Word sources, with previously approved corrections merged into the sources. For future edits to Word, run `BUILD_SITE_WINDOWS.bat` and inspect its
 question-change summary and browser preview before publishing a new build.
 
 ## Editing an existing question

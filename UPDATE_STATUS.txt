@@ -1,1 +1,7 @@
-PARTIAL UPDATE: canonical previous edition with approved corrections only. New October sources retained in private-source/pending; full conversion blocked by 1.2.2 and 2-2-1-light-karnaugh. Do not publish as full October update.
+Full rebuild from all five latest supplied Word chapters, with prior authorized corrections merged into the private Word sources.
+89 public questions (42,7,8,26,6). 22 automated tests passed.
+Chapter 2 follows the latest Word ordering; corrected visuals follow content identity.
+Flexible active chapter manifest and add/remove commands included. See CHAPTERS_HE.md.
+See VALIDATION_NOTES_HE.md for changes, checks, and limitations.
+Not published. Preview locally before running PUBLISH_TO_GITHUB.sh.
+Global bracket and consistency audit completed. Additional source and converter fixes applied; see SIGAL_ITEMS_HE.md. Maintainer guide v3 includes new question authoring without an installed skill.

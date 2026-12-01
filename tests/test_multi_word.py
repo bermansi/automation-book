@@ -96,6 +96,36 @@ class MultiWordTests(unittest.TestCase):
             self.assertEqual(soup.find_all(class_='ltr-inline')[-1].get_text(), 't→∞')
             self.assertEqual(soup.find_all(class_='ltr-inline')[-1]['dir'], 'ltr')
 
+    def test_parenthesis_boundary_preserves_subscript(self):
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup('<p>נתון (x<sub>d</sub>=1) כאשר הביטוי מתקיים</p>', 'html.parser')
+        BUILDER.legacy.postprocess_soup(soup)
+        for span in soup.find_all(class_='ltr-inline'):
+            self.assertEqual(span.get_text().count('('), span.get_text().count(')'))
+        self.assertEqual(soup.sub.get_text(), 'd')
+        self.assertIn('(xd=1)', soup.get_text())
+
+    def test_function_closing_bracket_in_bold_run(self):
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup('<p>הפונקציה f(t<strong>)</strong> מתארת כוח</p>', 'html.parser')
+        BUILDER.legacy.postprocess_soup(soup)
+        self.assertEqual(soup.find(class_='ltr-inline').get_text(), 'f(t)')
+        self.assertIsNotNone(soup.strong)
+
+    def test_existing_dot_moves_inside_index_without_changing_bar(self):
+        spec = importlib.util.spec_from_file_location("format_audit", ROOT / "scripts/word_format.py")
+        formatter = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(formatter)
+        m = '{http://schemas.openxmlformats.org/officeDocument/2006/math}'
+        root = etree.fromstring(f'<m:oMath xmlns:m="{m[1:-1]}"><m:acc><m:accPr><m:chr m:val="̇"/></m:accPr><m:e><m:sSub><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sub><m:r><m:t>i</m:t></m:r></m:sub></m:sSub></m:e></m:acc></m:oMath>')
+        self.assertEqual(formatter.normalize(root), 1)
+        self.assertEqual(root[0].tag, m+'sSub')
+        self.assertEqual(root[0].find(m+'e')[0].tag, m+'acc')
+        self.assertEqual(root[0].find(m+'sub').find('.//'+m+'t').text, 'i')
+        self.assertEqual(formatter.normalize(root), 0)
+        root[0].find('.//'+m+'chr').set(m+'val', '̅')
+        self.assertEqual(formatter.normalize(root), 0)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -112,17 +142,104 @@ class MultiWordTests(unittest.TestCase):
         explicit = [f'{n}={p}' for n, p in reversed(list(zip('12345', self.sources)))]
         self.assertEqual(BUILDER.resolve_sources([], explicit), resolved)
         self.assertEqual(BUILDER.resolve_sources(self.sources, []), resolved)
-        with self.assertRaises(SystemExit):
-            BUILDER.resolve_sources(self.sources[:4], [])
-        with self.assertRaises(SystemExit):
-            BUILDER.resolve_sources([], explicit[:-1])
+        self.assertEqual(len(BUILDER.resolve_sources(self.sources[:4], [])), 4)
+        self.assertEqual(len(BUILDER.resolve_sources([], explicit[:-1])), 4)
         with self.assertRaises(SystemExit):
             BUILDER.resolve_sources([self.sources[0]] * 5, [])
         with self.assertRaises(SystemExit):
             BUILDER.resolve_sources([], explicit + [explicit[0]])
         self.sources[2].unlink()
-        with self.assertRaises(SystemExit):
-            BUILDER.resolve_sources([self.folder], [])
+        self.assertEqual([n for n, _ in BUILDER.resolve_sources([self.folder], [])], ['1', '2', '4', '5'])
+
+    def test_mixed_parentheses_do_not_enter_english_isolates(self):
+        from bs4 import BeautifulSoup
+        for html in ['<p>נתון (בעברית English) כאן</p>', '<p>נתון (<strong>English</strong> בעברית) כאן</p>']:
+            soup=BeautifulSoup(html, 'html.parser')
+            BUILDER.legacy.postprocess_soup(soup)
+            for span in soup.find_all(class_='ltr-inline'):
+                self.assertEqual(span.get_text().count('('),span.get_text().count(')'))
+            self.assertEqual(soup.get_text().count('('),1)
+            self.assertEqual(soup.get_text().count(')'),1)
+        soup=BeautifulSoup('<p>נתון English (ABC) כאן</p>', 'html.parser')
+        BUILDER.legacy.postprocess_soup(soup)
+        self.assertIn('English (ABC)',soup.find(class_='ltr-inline').get_text())
+
+    def test_manifest_deletion_keeps_remaining_ids_and_checks_missing_files(self):
+        manifest=self.folder/'chapters.json'
+        manifest.write_text(json.dumps({'chapters':[{'number':'1','file':'chapter-1.docx'},{'number':'3','file':'chapter-3.docx'}]}))
+        self.assertEqual([n for n,_ in BUILDER.resolve_sources([self.folder],[])],['1','3'])
+        self.sources[2].unlink()
+        with self.assertRaises(SystemExit):BUILDER.resolve_sources([self.folder],[])
+        manifest.write_text(json.dumps({'chapters':[{'number':'1','file':'../outside.docx'}]}))
+        with self.assertRaises(SystemExit):BUILDER.resolve_sources([self.folder],[])
+
+    def test_new_chapter_standard_headings_and_template(self):
+        import runpy
+        manager=runpy.run_path(str(ROOT/'scripts/manage-chapters.py'))
+        source=self.folder/'chapter-12.docx'
+        manager['template'](source,'12','פרק חדש')
+        with zipfile.ZipFile(source) as z: entries={n:z.read(n) for n in z.namelist()}
+        xml=etree.fromstring(entries['word/document.xml'])
+        body=xml.find(f'{{{W}}}body')
+        for text in ['מהו פתרון התרגיל?', 'פתרון', 'זהו פתרון התרגיל החדש']:body.append(paragraph(text))
+        entries['word/document.xml']=etree.tostring(xml)
+        with zipfile.ZipFile(source,'w') as z:
+            for name,value in entries.items():z.writestr(name,value)
+        structure=BUILDER.semantic_structure(source,self.folder/'marked12.docx')
+        self.assertEqual([c['number'] for c in structure.chapters],['12'])
+        self.assertEqual([q.id for q in structure.questions],['12.1.1'])
+        self.assertFalse(structure.questions[0].draft)
+        self.assertEqual(structure.sections[0].title,'שם תת הפרק')
+
+    def test_chapter_management_preview_and_removal_preserve_source(self):
+        manager=ROOT/'scripts/manage-chapters.py'
+        manifest=self.folder/'chapters.json'
+        command=[sys.executable,str(manager),'remove','--folder',str(self.folder),'--number','3']
+        preview=subprocess.run(command,capture_output=True,text=True)
+        self.assertEqual(preview.returncode,0,preview.stderr)
+        self.assertFalse(manifest.exists())
+        applied=subprocess.run(command+['--apply'],capture_output=True,text=True)
+        self.assertEqual(applied.returncode,0,applied.stderr)
+        self.assertTrue(self.sources[2].exists())
+        self.assertEqual([n for n,_ in BUILDER.resolve_sources([self.folder],[])],['1','2','4','5'])
+        before=manifest.read_bytes()
+        add=[sys.executable,str(manager),'add','--folder',str(self.folder),'--number','6','--title','נושא חדש','--template']
+        self.assertEqual(subprocess.run(add,capture_output=True).returncode,0)
+        self.assertEqual(manifest.read_bytes(),before)
+        self.assertFalse((self.folder/'chapter-6.docx').exists())
+        self.assertEqual(subprocess.run(add+['--apply'],capture_output=True).returncode,0)
+        self.assertEqual([n for n,_ in BUILDER.resolve_sources([self.folder],[])],['1','2','4','5','6'])
+
+    def test_collected_solution_and_redundant_first_answer_heading(self):
+        source=self.sources[2]
+        with zipfile.ZipFile(source) as z:items={n:z.read(n) for n in z.namelist()}
+        xml=etree.fromstring(items['word/document.xml']);body=xml.find(f'{{{W}}}body');body.clear()
+        for p in [paragraph('פרק 3 עיבוד תמונה','Heading1'),paragraph('נושא',level=1),paragraph('3.1.8'),paragraph('א. שאלה ראשונה'),paragraph('ב. שאלה שנייה'),paragraph('פתרון'),paragraph('א. פתרון הסעיף הראשון'),paragraph('זוהי התשובה הראשונה'),paragraph('ב. התשובה השנייה')]:body.append(p)
+        items['word/document.xml']=etree.tostring(xml)
+        with zipfile.ZipFile(source,'w') as z:
+            for n,v in items.items():z.writestr(n,v)
+        st=BUILDER.semantic_structure(source,self.folder/'collected.docx')
+        q=st.questions[0]
+        self.assertEqual(q.part_labels,['א','ב'])
+        self.assertEqual(q.parts,[])
+        self.assertEqual(q.solution_part_layout,'explicit')
+
+    def test_visual_identity_follows_question_when_renumbered(self):
+        self.assertEqual(BUILDER.content_key('2.1.1','<p>תהליך של ערבוב והזרמת שני חומרים</p>'),'2.2.1')
+        self.assertEqual(BUILDER.content_key('2.2.2','<p>מערכת האכלת כלב</p>'),'2.2.3')
+        self.assertEqual(BUILDER.content_key('2.1.1','<p>נושא חדש</p>'),'new:2.1.1')
+
+    def test_dot_preserves_index_and_derivative_order(self):
+        spec=importlib.util.spec_from_file_location('fmt',ROOT/'scripts/word_format.py')
+        fmt=importlib.util.module_from_spec(spec);spec.loader.exec_module(fmt)
+        m=fmt.M
+        root=etree.fromstring(f'<m:oMath xmlns:m="{m[1:-1]}"><m:f><m:num><m:sSub><m:e><m:r><m:t>di</m:t></m:r></m:e><m:sub><m:r><m:t>L</m:t></m:r></m:sub></m:sSub></m:num><m:den><m:r><m:t>dt</m:t></m:r></m:den></m:f></m:oMath>')
+        self.assertEqual(fmt.normalize(root),1)
+        sub=root.find(m+'sSub');self.assertIsNotNone(sub)
+        self.assertEqual(fmt.text(sub.find(m+'sub')),'L')
+        self.assertEqual(fmt.text(sub.find(m+'e')),'i')
+        self.assertIsNotNone(sub.find(m+'e/'+m+'acc'))
+        self.assertEqual(fmt.normalize(root),0)
 
     def test_chapter_context_and_wrong_file(self):
         with self.assertRaises(SystemExit):

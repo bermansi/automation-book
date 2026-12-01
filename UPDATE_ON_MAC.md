@@ -136,7 +136,7 @@ Edit the relevant chapter's Word file, preserve the existing question/list
 hierarchy, and use a separate `פתרון` paragraph for each solution. Copy a nearby
 question's structure for new questions. Rebuild the complete book with the same
 command. There is no fixed total question count. Existing special numbering and
-fixed figures remain tied to their established question IDs, so keep existing
+fixed figures follow recognized question content when chapter 2 is reordered, so keep existing
 IDs stable. For a new floating-shape diagram, insert a flattened image in Word;
 new shape drawings do not automatically acquire a fixed-figure override.
 Section 4.8 remains excluded from publication.

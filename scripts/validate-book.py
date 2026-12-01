@@ -48,6 +48,53 @@ class InlineDirectionAudit(HTMLParser):
             errors.append(f"Unisolated English/math text in {self.number}: {text[:50]!r}")
 
 
+class BracketConsistencyAudit(HTMLParser):
+    """Check prose and LTR boundaries; leave equation/code grammar alone."""
+    def __init__(self, number: str):
+        super().__init__(convert_charrefs=True)
+        self.number = number
+        self.frames = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {'img', 'br', 'hr', 'input', 'meta', 'link', 'wbr'}:
+            return
+        attrs = dict(attrs)
+        classes = set(attrs.get('class', '').split())
+        skip = bool(self.frames and self.frames[-1]['skip']) or bool(
+            {'math', 'formula-line', 'word-code'} & classes) or tag in {'pre', 'code'}
+        self.frames.append({'tag': tag, 'skip': skip, 'text': [],
+                            'target': tag in {'p', 'li', 'td', 'th'} or 'ltr-inline' in classes})
+
+    def handle_data(self, data):
+        if not self.frames or self.frames[-1]['skip']:
+            return
+        for frame in self.frames:
+            if frame['target']:
+                frame['text'].append(data)
+
+    def handle_endtag(self, tag):
+        found = next((i for i in range(len(self.frames)-1, -1, -1)
+                      if self.frames[i]['tag'] == tag), None)
+        if found is None:
+            return
+        closing = self.frames[found:]
+        del self.frames[found:]
+        for frame in closing:
+            if not frame['target'] or frame['skip']:
+                continue
+            text = ''.join(frame['text']).strip()
+            text = re.sub(r'^(?:[א-ת]|\d+)[.)]\s*', '', text)
+            for opening, end in [('(', ')'), ('[', ']'), ('{', '}')]:
+                depth = 0
+                for char in text:
+                    if char == opening:depth += 1
+                    elif char == end:depth -= 1
+                    if depth < 0:break
+                if depth != 0:
+                    errors.append(f"Unbalanced prose/LTR brackets in {self.number}: {text[:100]!r}")
+                    break
+
+
 def check_images(html: str, label: str) -> None:
     for image_tag in re.findall(r"<img\b[^>]*>", html):
         src_match = re.search(r'src="([^"]+)"', image_tag)
@@ -180,7 +227,8 @@ for exercise in exercises:
                 f"expected {expected_part_counts[number]} from the established Word structure"
             )
     elif number in expected_part_counts:
-        errors.append(f"Grouped question {number} lost its part structure")
+        if len(exercise.get("partLabels", [])) != expected_part_counts[number]:
+            errors.append(f"Collected question {number} lost its question/answer part mapping")
 
     if parts:
         for part in parts:
@@ -221,7 +269,7 @@ for exercise in exercises:
         elif solution_layout != "word-list":
             errors.append(f"Unknown solution-part layout in {number}: {solution_layout}")
 
-    if number == "2.2.5":
+    if exercise.get("contentKey", number) == "2.2.5":
         if "word-list-hebrew" not in question:
             errors.append("Question 2.2.5 must preserve its Hebrew א, ב, ג, ד list from Word")
         if len(re.findall(r"<li(?:\s|>)", question)) != 4:
@@ -235,7 +283,7 @@ source_notes = [exercise.get("number") for exercise in exercises if "source-note
 if source_notes:
     errors.append(f"Unexpected missing-source solution notes: {source_notes}")
 
-irrigation = next((exercise for exercise in exercises if exercise.get("number") == "2.1.1"), None)
+irrigation = next((exercise for exercise in exercises if exercise.get("contentKey", exercise.get("number")) == "2.1.1"), None)
 if irrigation is not None:
     irrigation_solution = irrigation.get("solutionHtml", "")
     for needle in ["תנאים להתחלת מחזור ההשקיה", "טבלת אמת עבור", "מפת קרנו עבור", "word-fixed-2-1-1-karnaugh.png"]:
@@ -262,7 +310,7 @@ required_visual_targets = {
     "word-fixed-5-5-button.png": ("5.5.1", "ג"),
     "word-fixed-5-5-circuit.png": ("5.5.1", "ג"),
 }
-exercise_by_number = {exercise.get("number"): exercise for exercise in exercises}
+exercise_by_number = {exercise.get("contentKey", exercise.get("number")): exercise for exercise in exercises}
 for filename, (question_number, part_label) in required_visual_targets.items():
     exercise = exercise_by_number.get(question_number)
     target_is_public = exercise is not None
@@ -301,8 +349,15 @@ if "word-drawings" not in data.get("build", ""):
 
 chapters = data.get("chapters", [])
 chapter_numbers = {chapter.get("number") for chapter in chapters}
-if chapter_numbers != set("12345"):
-    errors.append(f"Expected chapters 1–5, found: {sorted(chapter_numbers)}")
+if not chapters or len(chapter_numbers) != len(chapters):
+    errors.append("Chapters must be nonempty and have unique numbers")
+for chapter in chapters:
+    number = str(chapter.get("number", ""))
+    if not re.fullmatch(r"[1-9]\d*", number):
+        errors.append(f"Invalid chapter number: {number}")
+    for section in chapter.get("sections", []):
+        if not str(section.get("id", "")).startswith(number + "."):
+            errors.append(f"Section {section.get('id')} is in the wrong chapter")
 
 known_sections = {
     section.get("id")
@@ -322,8 +377,7 @@ for chapter in chapters:
         if "status" in section or "comingSoon" in section:
             errors.append(f"Section {section.get('id')} still exposes an unfinished status")
 
-if raw.count("word-code") < 5:
-    errors.append("Arduino code blocks were not consistently marked LTR")
+# Code styling is checked per fragment below; a book without Arduino is valid.
 
 unpublished_section = "4." + str(8)
 public_section_ids = {
@@ -410,6 +464,8 @@ for exercise in exercises:
     for fragment in fragments:
         direction_audit = InlineDirectionAudit(str(exercise.get('number')))
         direction_audit.feed(fragment)
+        bracket_audit = BracketConsistencyAudit(str(exercise.get("number")))
+        bracket_audit.feed(fragment)
         visible_html = html_module.unescape(fragment)
         for environment, contents in re.findall(
             r"\\begin\{(bmatrix|pmatrix|matrix|vmatrix|Vmatrix|Bmatrix|smallmatrix)\}(.*?)\\end\{\1\}",
