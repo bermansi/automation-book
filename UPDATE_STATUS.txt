@@ -1,9 +1,1 @@
-Full rebuild from all five latest supplied Word chapters, with prior authorized corrections merged into the private Word sources.
-89 public questions (42,7,8,26,6). 22 automated tests passed.
-Chapter 2 follows the latest Word ordering; corrected visuals follow content identity.
-Flexible active chapter manifest and add/remove commands included. See CHAPTERS_HE.md.
-See VALIDATION_NOTES_HE.md for changes, checks, and limitations.
-Not published. Preview locally before running PUBLISH_TO_GITHUB.sh.
-Global bracket and consistency audit completed. Additional source and converter fixes applied; see SIGAL_ITEMS_HE.md. Maintainer guide v3 includes new question authoring without an installed skill.
-
-2026-12-02: Only two approved wording changes in 4.1.1. Full rebuild; exact site diff limited to those two changes. 89 exercises validated; 22 tests passed. Not published.
+2026-12-02 v4: All five uploaded Word sources replaced byte-for-byte. New Word content takes precedence over previous content corrections. 89 exercises; 22 tests passed; validator passed. Conversion-only repairs to labels, mistyped question number 3.3.4 -> 4.3.3 and brackets. Existing fixed visual assets retained by converter; not individually visually verified against new Word. Full visual and equation-by-equation audit not completed. Not published.

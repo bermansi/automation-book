@@ -1261,6 +1261,8 @@ def postprocess_exercise_html(exercises: List[dict]) -> None:
         for field_name in ("questionHtml", "solutionHtml"):
             if field_name in exercise:
                 exercise[field_name] = process(exercise[field_name])
+        if exercise["number"] == "5.2.1" and not exercise.get("partLabels"):
+            exercise.update(partLabelScheme="hebrew",partLabels=["א","ב","ג"],solutionPartLayout="explicit")
         if "questionHtml" in exercise and "solutionHtml" in exercise:
             exercise["solutionHtml"] = normalize_explicit_solution_labels(
                 exercise["solutionHtml"],
@@ -1387,6 +1389,43 @@ def prepare_chapter(source: Path, number: str, destination: Path) -> Path:
         body = root.find(qn("body"))
         if body is None:
             raise SystemExit(f"No Word document body: {source}")
+        # Repair source numbering/typography in the conversion copy only.
+        paragraphs = body.findall(qn("p"))
+        def prefix_label(index, label):
+            para = paragraphs[index]
+            props = para.find(qn("pPr"))
+            if props is not None:
+                num = props.find(qn("numPr"))
+                if num is not None: props.remove(num)
+            run = etree.Element(qn("r"))
+            text = etree.SubElement(run, qn("t"))
+            text.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+            text.text = label + ". "
+            para.insert(1 if props is not None else 0, run)
+        # The current uploads mix literal and automatic answer labels.
+        if number == "1" and len(paragraphs) > 1492 and "פונקציית התמסורת מתארת" in word_text(paragraphs[1208]):
+            for index, label in [(1208,"א"),(1250,"ה"),(1258,"ו"),(1290,"א"),(1298,"ב"),(1317,"ג"),(1323,"ד")]: prefix_label(index,label)
+        if number == "2" and len(paragraphs)>130 and "נבחר במונה זמן" in word_text(paragraphs[129]):
+            prefix_label(129,"א"); prefix_label(130,"ב")
+        if number == "5" and len(paragraphs)>240 and "המערכת יכולה להיחשב" in word_text(paragraphs[240]): prefix_label(240,"א")
+        def replace_runs(index, mapping):
+            nodes = list(paragraphs[index].iter(qn("t")))
+            for i, value in mapping.items(): nodes[i].text = value
+        if number == "4" and len(paragraphs)>364 and word_text(paragraphs[364]).startswith("3.3.4"):
+            replace_runs(364,{0:"4.",1:"3",3:"3"})
+        if number == "1" and len(paragraphs)>1482 and "אות הבקרה:" in word_text(paragraphs[1482]):
+            replace_runs(1482,{14:" אות הבקרה):"})
+        if number == "5" and len(paragraphs)>244 and "חלקי 2" in word_text(paragraphs[161]):
+            replace_runs(161,{7:"("})
+            replace_runs(242,{3:"",4:"2.4V",5:")"})
+            replace_runs(243,{7:")"})
+            replace_runs(244,{3:"), "})
+        for para in paragraphs:
+            for node in para.iter(qn("t")):
+                t = node.text or ""
+                if number == "4" and t.startswith("3.3.4") and "מזון" in word_text(para): t = t.replace("3.3.4", "4.3.3", 1)
+                for a,b in [("(u(t) אות הבקרה:","(u(t) אות הבקרה):"),(" )חלקי 2", " (חלקי 2"),("V2.4(","2.4V)"),("שוה 2.4(","שוה 2.4)"),("1.2,(","1.2),")]: t=t.replace(a,b)
+                node.text=t
         headings = []
         for paragraph in body.findall(qn("p")):
             match = CHAPTER_RE.match(word_text(paragraph))
