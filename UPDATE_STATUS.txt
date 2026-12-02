@@ -5,3 +5,5 @@ Flexible active chapter manifest and add/remove commands included. See CHAPTERS_
 See VALIDATION_NOTES_HE.md for changes, checks, and limitations.
 Not published. Preview locally before running PUBLISH_TO_GITHUB.sh.
 Global bracket and consistency audit completed. Additional source and converter fixes applied; see SIGAL_ITEMS_HE.md. Maintainer guide v3 includes new question authoring without an installed skill.
+
+2026-12-02: Only two approved wording changes in 4.1.1. Full rebuild; exact site diff limited to those two changes. 89 exercises validated; 22 tests passed. Not published.
