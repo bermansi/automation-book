@@ -190,11 +190,11 @@ expected_part_counts = {
     "1.7.3": 4,
     "1.7.5": 6,
     "5.1.1": 4,
-    "5.2.1": 3,
-    "5.3.1": 3,
-    "5.4.1": 3,
-    "5.5.1": 3,
-    "5.6.1": 3,
+    "5.1.2": 3,
+    "5.1.3": 3,
+    "5.1.4": 3,
+    "5.1.5": 3,
+    "5.1.6": 3,
 }
 
 for exercise in exercises:
@@ -304,11 +304,11 @@ required_visual_targets = {
     "word-fixed-2-2-1-light-karnaugh.png": ("2.2.1", None),
     "word-fixed-2-2-2-karnaugh.png": ("2.2.2", None),
     "word-fixed-2-2-3-karnaugh.png": ("2.2.3", None),
-    "word-visual-5-2-a.png": ("5.2.1", "א"),
-    "word-fixed-5-2-c.png": ("5.2.1", "ג"),
-    "word-visual-5-3-c.png": ("5.3.1", "ג"),
-    "word-fixed-5-5-button.png": ("5.5.1", "ג"),
-    "word-fixed-5-5-circuit.png": ("5.5.1", "ג"),
+    "word-visual-5-2-a.png": ("5.1.2", "א"),
+    "word-fixed-5-2-c.png": ("5.1.2", "ג"),
+    "word-visual-5-3-c.png": ("5.1.3", "ג"),
+    "word-fixed-5-5-button.png": ("5.1.5", "ג"),
+    "word-fixed-5-5-circuit.png": ("5.1.5", "ג"),
 }
 exercise_by_number = {exercise.get("contentKey", exercise.get("number")): exercise for exercise in exercises}
 for filename, (question_number, part_label) in required_visual_targets.items():

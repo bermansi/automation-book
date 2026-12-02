@@ -1,0 +1,1 @@
+v5: 89 exercises; 22 tests passed; validator passed. Chapter 5 renumbered; PT100 corrected in canonical Word.

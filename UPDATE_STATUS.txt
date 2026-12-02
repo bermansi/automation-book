@@ -1,1 +1,3 @@
 2026-12-02 v4: All five uploaded Word sources replaced byte-for-byte. New Word content takes precedence over previous content corrections. 89 exercises; 22 tests passed; validator passed. Conversion-only repairs to labels, mistyped question number 3.3.4 -> 4.3.3 and brackets. Existing fixed visual assets retained by converter; not individually visually verified against new Word. Full visual and equation-by-equation audit not completed. Not published.
+
+2026-12-02 v5: five latest sources; approved PT100 OMML correction; chapter 5 numbering normalized to 5.1.1–5.1.6; 89 questions; validator and 22 tests passed. Full visual and item-by-item audit not completed. Not published.

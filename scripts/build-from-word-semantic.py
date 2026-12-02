@@ -83,10 +83,10 @@ PART_VISUALS: Dict[Tuple[str, str], Sequence[str]] = {
     ("1.7.2", "ד"): ("1-7-2-d",),
     ("1.7.3", "ב"): ("1-7-3-b",),
     ("1.7.5", "ג"): ("1-7-5-c",),
-    ("5.2.1", "א"): ("5-2-a",),
-    ("5.2.1", "ג"): ("5-2-c",),
-    ("5.3.1", "ג"): ("5-3-c",),
-    ("5.5.1", "ג"): ("5-5-button", "5-5-circuit"),
+    ("5.1.2", "א"): ("5-2-a",),
+    ("5.1.2", "ג"): ("5-2-c",),
+    ("5.1.3", "ג"): ("5-3-c",),
+    ("5.1.5", "ג"): ("5-5-button", "5-5-circuit"),
 }
 
 
@@ -692,8 +692,22 @@ def semantic_structure(source: Path, marked_output: Path) -> Structure:
                 continue
 
             if chapter == "5":
+                explicit = MANUAL_QUESTION_RE.match(text)
+                if explicit and explicit.group(1).startswith("5."):
+                    question_id = explicit.group(1)
+                    section_id = question_id.rsplit(".", 1)[0]
+                    add_question(question_id, chapter, section_id, explicit.group(2) or "", record)
+                    continue
+                if re.match(r"^5\.1\s+שאלות מורכבות", text):
+                    current_section[chapter] = "5.1"
+                    add_section("5.1", chapter, "שאלות מורכבות", record)
+                    continue
                 exam_match = CHAPTER5_EXAM_RE.match(text)
                 if exam_match:
+                    if current_section.get(chapter) == "5.1" and "שאלות מורכבות" in next((x.title for x in sections if x.id == "5.1"), ""):
+                        ordinal = text.split()[0].split(".")[-1]
+                        add_question(f"5.1.{ordinal}", chapter, "5.1", exam_match.group(1), record)
+                        continue
                     chapter5_counter += 1
                     section_id = f"5.{chapter5_counter}"
                     current_section[chapter] = section_id
@@ -1261,7 +1275,7 @@ def postprocess_exercise_html(exercises: List[dict]) -> None:
         for field_name in ("questionHtml", "solutionHtml"):
             if field_name in exercise:
                 exercise[field_name] = process(exercise[field_name])
-        if exercise["number"] == "5.2.1" and not exercise.get("partLabels"):
+        if exercise["number"] == "5.1.2" and not exercise.get("partLabels"):
             exercise.update(partLabelScheme="hebrew",partLabels=["א","ב","ג"],solutionPartLayout="explicit")
         if "questionHtml" in exercise and "solutionHtml" in exercise:
             exercise["solutionHtml"] = normalize_explicit_solution_labels(
@@ -1407,7 +1421,7 @@ def prepare_chapter(source: Path, number: str, destination: Path) -> Path:
             for index, label in [(1208,"א"),(1250,"ה"),(1258,"ו"),(1290,"א"),(1298,"ב"),(1317,"ג"),(1323,"ד")]: prefix_label(index,label)
         if number == "2" and len(paragraphs)>130 and "נבחר במונה זמן" in word_text(paragraphs[129]):
             prefix_label(129,"א"); prefix_label(130,"ב")
-        if number == "5" and len(paragraphs)>240 and "המערכת יכולה להיחשב" in word_text(paragraphs[240]): prefix_label(240,"א")
+        if number == "5" and len(paragraphs)>240 and "המערכת יכולה להיחשב" in word_text(paragraphs[241]): prefix_label(241,"א")
         def replace_runs(index, mapping):
             nodes = list(paragraphs[index].iter(qn("t")))
             for i, value in mapping.items(): nodes[i].text = value
@@ -1415,11 +1429,11 @@ def prepare_chapter(source: Path, number: str, destination: Path) -> Path:
             replace_runs(364,{0:"4.",1:"3",3:"3"})
         if number == "1" and len(paragraphs)>1482 and "אות הבקרה:" in word_text(paragraphs[1482]):
             replace_runs(1482,{14:" אות הבקרה):"})
-        if number == "5" and len(paragraphs)>244 and "חלקי 2" in word_text(paragraphs[161]):
-            replace_runs(161,{7:"("})
-            replace_runs(242,{3:"",4:"2.4V",5:")"})
-            replace_runs(243,{7:")"})
-            replace_runs(244,{3:"), "})
+        if number == "5" and len(paragraphs)>244 and "חלקי 2" in word_text(paragraphs[162]):
+            replace_runs(162,{7:"("})
+            replace_runs(243,{3:"",4:"2.4V",5:")"})
+            replace_runs(244,{7:")"})
+            replace_runs(245,{3:"), "})
         for para in paragraphs:
             for node in para.iter(qn("t")):
                 t = node.text or ""
