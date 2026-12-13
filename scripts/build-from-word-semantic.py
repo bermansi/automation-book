@@ -1275,6 +1275,25 @@ def postprocess_exercise_html(exercises: List[dict]) -> None:
         for field_name in ("questionHtml", "solutionHtml"):
             if field_name in exercise:
                 exercise[field_name] = process(exercise[field_name])
+        if exercise["number"] == "2.2.2" and not exercise.get("partLabels"):
+            soup = BeautifulSoup(exercise["solutionHtml"], "html.parser")
+            ordered = soup.find("ol", class_="word-list-hebrew")
+            if ordered and len(ordered.find_all("li", recursive=False)) == 2:
+                for label, item in zip("אב", ordered.find_all("li", recursive=False)):
+                    paragraph = item.find("p")
+                    paragraph.insert(0, label + ". ")
+                    ordered.insert_before(paragraph.extract())
+                ordered.decompose()
+                exercise["solutionHtml"] = str(soup)
+                exercise.update(partLabelScheme="hebrew",partLabels=list("אבגד"),solutionPartLayout="explicit")
+        if exercise["number"] == "2.2.4":
+            soup = BeautifulSoup(exercise["solutionHtml"], "html.parser")
+            for cell in soup.find_all("td"):
+                for node in cell.find_all(string=True):
+                    if str(node) in {"8280D", "0CS", "0TS", "1TS", "2TS"}:
+                        v = str(node)
+                        node.replace_with(v[-1]+v[:-1] if v == "8280D" else v[1:]+v[0])
+            exercise["solutionHtml"] = str(soup)
         if exercise["number"] == "5.1.2" and not exercise.get("partLabels"):
             exercise.update(partLabelScheme="hebrew",partLabels=["א","ב","ג"],solutionPartLayout="explicit")
         if "questionHtml" in exercise and "solutionHtml" in exercise:
