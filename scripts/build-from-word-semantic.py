@@ -1275,6 +1275,26 @@ def postprocess_exercise_html(exercises: List[dict]) -> None:
         for field_name in ("questionHtml", "solutionHtml"):
             if field_name in exercise:
                 exercise[field_name] = process(exercise[field_name])
+        # Preserve Word's Symbol alpha and superscript formatting in the approved
+        # PT100 source; Pandoc flattens the superscript run into ordinary text.
+        if exercise["number"] == "4.1.14":
+            exercise["solutionHtml"] = exercise["solutionHtml"].replace(
+                r"\text{α}\text{=3850}\text{/10}\text{6}",
+                r"\alpha\text{=3850}\text{/}10^{6}",
+            )
+        # A Word inline image is anchored inside the Hebrew word של.
+        # Keep the sentence intact and display the same image immediately after it.
+        if exercise["number"] == "4.1.15":
+            soup = BeautifulSoup(exercise["questionHtml"], "html.parser")
+            img = soup.find("img", src=re.compile(r"(?:^|/)image4\.png$|chapter-4-image4\.png$"))
+            if img and img.parent.name == "p" and img.parent.get_text(strip=True):
+                paragraph = img.parent
+                image_paragraph = soup.new_tag("p", dir="rtl")
+                image_paragraph.append(img.extract())
+                paragraph.smooth()
+                paragraph.insert_after(image_paragraph)
+                paragraph.insert_after("\n")
+                exercise["questionHtml"] = str(soup)
         if exercise["number"] == "2.2.2" and not exercise.get("partLabels"):
             soup = BeautifulSoup(exercise["solutionHtml"], "html.parser")
             ordered = soup.find("ol", class_="word-list-hebrew")

@@ -1,0 +1,1 @@
+89 questions; 22 tests passed; validator passed; exact exercise changes 2.1.2 and 2.1.3; all media identical. Browser preview blocked; full visual audit not completed.
