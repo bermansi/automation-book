@@ -1295,6 +1295,77 @@ def postprocess_exercise_html(exercises: List[dict]) -> None:
                 paragraph.insert_after(image_paragraph)
                 paragraph.insert_after("\n")
                 exercise["questionHtml"] = str(soup)
+        if exercise["number"] == "3.1.6" and "סופרנובה" in exercise["questionHtml"]:
+            # The Word has two Hebrew parts and two numeric subparts of ב.
+            # Nest the numeric list under ב in both question and solution,
+            # preserving every original paragraph and picture.
+            def strip_label(paragraph, pattern):
+                node = paragraph.contents[0]
+                if not isinstance(node, NavigableString) or not re.match(pattern, str(node)):
+                    raise SystemExit("Unexpected 3.1.6 label: " + paragraph.get_text())
+                node.replace_with(re.sub(pattern, "", str(node), count=1))
+
+            q = BeautifulSoup(exercise["questionHtml"], "html.parser")
+            qparas = q.find_all("p", recursive=False)
+            heads = [para for para in qparas if re.match(r"^[אב]\.\s+", para.get_text())]
+            subs = [para for para in qparas if re.match(r"^[12]\)\s+", para.get_text())]
+            if len(heads) != 2 or len(subs) != 2:
+                raise SystemExit("Unexpected question part structure for 3.1.6")
+            qmain = q.new_tag("ol", attrs={"class": "word-list-hebrew"})
+            heads[0].insert_before(qmain)
+            for label, para in zip("אב", heads):
+                strip_label(para, rf"^{label}\.\s+")
+                item = q.new_tag("li", dir="rtl")
+                item.append(para.extract())
+                qmain.append(item)
+            qsub = q.new_tag("ol")
+            item.append(qsub)
+            for n, para in enumerate(subs, 1):
+                strip_label(para, rf"^{n}\)\s+")
+                child = q.new_tag("li", dir="rtl")
+                child.append(para.extract())
+                qsub.append(child)
+            exercise["questionHtml"] = str(q)
+
+            a = BeautifulSoup(exercise["solutionHtml"], "html.parser")
+            heads = a.find_all("ol", class_="word-list-hebrew", recursive=False)
+            if len(heads) != 2 or [head.get("start", "1") for head in heads] != ["1", "2"]:
+                raise SystemExit("Unexpected answer part structure for 3.1.6")
+            first, second = heads
+            first_item = first.find("li", recursive=False)
+            second_item = second.find("li", recursive=False)
+            if first_item is None or second_item is None:
+                raise SystemExit("Missing 3.1.6 answer part")
+            # Attach the continuation of א to its own list item.
+            for element in list(first.next_siblings):
+                if element is second:
+                    break
+                if isinstance(element, Tag):
+                    first_item.append(element.extract())
+            # Attach answer ב.1 and its supporting pictures, then ב.2.
+            first_sub = second_item.find("p")
+            strip_label(first_sub, r"^\(1\)\s+")
+            asub = a.new_tag("ol")
+            ai1 = a.new_tag("li", dir="rtl")
+            ai1.append(first_sub.extract())
+            asub.append(ai1)
+            ai2 = a.new_tag("li", dir="rtl")
+            asub.append(ai2)
+            target = ai1
+            for element in list(second.next_siblings):
+                if not isinstance(element, Tag):
+                    continue
+                if re.match(r"^\(2\)\s+", element.get_text()):
+                    strip_label(element, r"^\(2\)\s+")
+                    target = ai2
+                target.append(element.extract())
+            if not ai2.find("p"):
+                raise SystemExit("Missing 3.1.6 answer subpart 2")
+            second_item.append(asub)
+            first.append(second_item.extract())
+            second.decompose()
+            exercise["solutionHtml"] = str(a).strip()
+            exercise.update(partLabelScheme="hebrew", partLabels=["א", "ב"], solutionPartLayout="word-list")
         if exercise["number"] == "2.2.2" and not exercise.get("partLabels"):
             soup = BeautifulSoup(exercise["solutionHtml"], "html.parser")
             ordered = soup.find("ol", class_="word-list-hebrew")
@@ -1329,6 +1400,73 @@ def postprocess_exercise_html(exercises: List[dict]) -> None:
                     part[field_name] = process(part[field_name])
 
 
+def preserve_316_picture_transform(exercises: List[dict], source: Path, docs_dir: Path) -> None:
+    """Pandoc extracts the raw image without Word's picture crop/rotation.
+
+    Restore the displayed transform of the picture in the new exercise, not
+    its pixel values or marked submatrix. Work from the actual DOCX metadata.
+    """
+    from PIL import Image
+    from io import BytesIO
+    from posixpath import normpath
+
+    exercise = next((item for item in exercises if item["number"] == "3.1.6" and "סופרנובה" in item["questionHtml"]), None)
+    if exercise is None:
+        return
+    with zipfile.ZipFile(source) as archive:
+        root = etree.fromstring(archive.read("word/document.xml"))
+        body = root.find(qn("body"))
+        paragraphs = list(body)
+        start = next((i for i, para in enumerate(paragraphs)
+                      if word_text(para).startswith("3.1.6 ")), None)
+        if start is None:
+            return
+        pic = None
+        for para in paragraphs[start + 1:]:
+            if word_text(para).strip() == "פתרון":
+                break
+            pictures = para.xpath('.//*[local-name()="pic"]')
+            if pictures:
+                pic = pictures[0]
+                break
+        if pic is None:
+            return
+        blip = pic.xpath('.//*[local-name()="blip"]')[0]
+        embed = blip.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed")
+        relationships = etree.fromstring(archive.read("word/_rels/document.xml.rels"))
+        target = next(rel.get("Target") for rel in relationships if rel.get("Id") == embed)
+        raw_path = target.lstrip("/") if target.startswith("/") else normpath("word/" + target)
+        crop = pic.xpath('.//*[local-name()="srcRect"]')
+        xfrm = pic.xpath('.//*[local-name()="xfrm"]')
+        rotation = int(xfrm[0].get("rot", "0")) / 60000 if xfrm else 0
+        if not crop and not rotation:
+            return
+        with Image.open(BytesIO(archive.read(raw_path))) as opened:
+            im = opened.copy()
+        if crop:
+            w, h = im.size
+            fraction = lambda key: int(crop[0].get(key, "0")) / 100000
+            im = im.crop((round(w*fraction("l")), round(h*fraction("t")),
+                          round(w*(1-fraction("r"))), round(h*(1-fraction("b")))))
+        if rotation:
+            im = im.rotate(-rotation, expand=True)
+        name = "word-picture-3-1-6.png"
+        im.save(docs_dir / "media" / name)
+        soup = BeautifulSoup(exercise["questionHtml"], "html.parser")
+        image = soup.find("img")
+        if image is None:
+            raise SystemExit("Missing question picture for 3.1.6")
+        image["src"] = "media/" + name
+        image["alt"] = "מטריצה בינרית 10 על 10 עם מקטע מסומן"
+        # Word's displayed width after the quarter-turn is its original height.
+        if xfrm:
+            extent = xfrm[0].xpath('./*[local-name()="ext"]')
+            if extent:
+                axis = "cy" if round(rotation) % 180 == 90 else "cx"
+                image["style"] = f"width:{int(extent[0].get(axis))/914400:.5f}in;"
+        exercise["questionHtml"] = str(soup)
+
+
 def build_data(
     original_source: Path,
     marked_source: Path,
@@ -1346,6 +1484,7 @@ def build_data(
     visuals = legacy.render_word_visuals(original_source, docs_dir, temp_dir)
     exercises = build_exercises(structure, children, visuals)
     postprocess_exercise_html(exercises)
+    preserve_316_picture_transform(exercises, original_source, docs_dir)
     legacy.rasterize_image_processing_matrices(exercises, docs_dir)
     legacy.stabilize_all_exercise_images(exercises, docs_dir)
 

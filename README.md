@@ -2,7 +2,7 @@
 
 # Automation and Integrated Systems Exercise Book
 
-This project builds a Hebrew GitHub Pages exercise book from the active Word chapters listed in `private-source/chapters/chapters.json`. The current private handoff includes five revised October 2026 chapters and a complete rebuilt 89-question website in `docs/`. Earlier approved formula and formatting corrections have been merged into these sources.
+This project builds a Hebrew GitHub Pages exercise book from the active Word chapters listed in `private-source/chapters/chapters.json`. The current private handoff includes five revised October 2026 chapters and a complete rebuilt 90-question website in `docs/`. Earlier approved formula and formatting corrections have been merged into these sources.
 
 See [RUN_HE.md](RUN_HE.md) for local checking and publication commands, [VALIDATION_NOTES_HE.md](VALIDATION_NOTES_HE.md) for this update, and [CHAPTERS_HE.md](CHAPTERS_HE.md) to add or remove chapters. The chapter count and question count are not fixed. Default builds process the entire active list.
 
@@ -125,7 +125,7 @@ building, checking, and publication procedure.
 
 ## Current publication rules
 
-- The included public website contains 89
+- The included public website contains 90
   questions, including questions 2.2.4 and 5.6.1 and the mean-shift question
   3.2.3.
 - Question 3.2.2 contains the corrected K-means initialization from the 2026

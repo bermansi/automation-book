@@ -269,6 +269,37 @@ for exercise in exercises:
         elif solution_layout != "word-list":
             errors.append(f"Unknown solution-part layout in {number}: {solution_layout}")
 
+    if number == "3.1.6" and "סופרנובה" in question:
+        # Main Hebrew labels א, ב, and two numeric subparts below ב.
+        # Check the actual list tree, not only the converter metadata.
+        class PartTree(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.stack = []
+                self.lists = []
+            def handle_starttag(self, tag, attrs):
+                if tag == "ol":
+                    entry = [dict(attrs).get("class", ""), 0, len(self.stack)]
+                    self.lists.append(entry)
+                    self.stack.append(entry)
+                elif tag == "li" and self.stack:
+                    self.stack[-1][1] += 1
+            def handle_endtag(self, tag):
+                if tag == "ol" and self.stack:
+                    self.stack.pop()
+        for fragment in (question, solution):
+            parts_tree = PartTree()
+            parts_tree.feed(fragment)
+            if parts_tree.lists != [["word-list-hebrew", 2, 0], ["", 2, 1]]:
+                errors.append("3.1.6: main or nested list numbering does not match the source")
+        if source_part_labels != ["א", "ב"] or source_part_scheme != "hebrew":
+            errors.append("3.1.6: incorrect source part labels")
+        if (len(re.findall(r"<img\b", question)) != 1
+                or len(re.findall(r"<img\b", solution)) != 2):
+            errors.append("3.1.6: expected one question picture and two solution pictures")
+        if "word-picture-3-1-6.png" not in question:
+            errors.append("3.1.6: missing correctly oriented Word picture")
+
     if exercise.get("contentKey", number) == "2.2.5":
         if "word-list-hebrew" not in question:
             errors.append("Question 2.2.5 must preserve its Hebrew א, ב, ג, ד list from Word")

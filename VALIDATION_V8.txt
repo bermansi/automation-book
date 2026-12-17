@@ -1,0 +1,37 @@
+Version 8, 2026-12-17
+Chapter 1: 42 published questions
+Chapter 2: 7 published questions
+Chapter 3: 9 published questions
+Chapter 4: 26 published questions
+Chapter 5: 6 published questions
+Built 90 public questions from 5 Word file(s); draft headings: 0.
+Validation passed: 90 public exercises, corrected Karnaugh maps, rasterized matrices, 106 equation arrays, hierarchy, number labels, mixed Hebrew/math direction, and publication-safety checks are complete.
+test_appended_controller_question_keeps_existing_numbers (test_multi_word.MultiWordTests.test_appended_controller_question_keeps_existing_numbers) ... ok
+test_chapter_context_and_wrong_file (test_multi_word.MultiWordTests.test_chapter_context_and_wrong_file) ... ok
+test_chapter_management_preview_and_removal_preserve_source (test_multi_word.MultiWordTests.test_chapter_management_preview_and_removal_preserve_source) ... ok
+test_collected_solution_and_redundant_first_answer_heading (test_multi_word.MultiWordTests.test_collected_solution_and_redundant_first_answer_heading) ... ok
+test_dot_preserves_index_and_derivative_order (test_multi_word.MultiWordTests.test_dot_preserves_index_and_derivative_order) ... ok
+test_existing_dot_moves_inside_index_without_changing_bar (test_multi_word.MultiWordTests.test_existing_dot_moves_inside_index_without_changing_bar) ... ok
+test_explicit_chapter_four_numbers_and_current_titles (test_multi_word.MultiWordTests.test_explicit_chapter_four_numbers_and_current_titles) ... ok
+test_function_closing_bracket_in_bold_run (test_multi_word.MultiWordTests.test_function_closing_bracket_in_bold_run) ... ok
+test_inputs_and_mapping (test_multi_word.MultiWordTests.test_inputs_and_mapping) ... ok
+test_literal_question_parts_require_matching_word_answer_scheme (test_multi_word.MultiWordTests.test_literal_question_parts_require_matching_word_answer_scheme) ... ok
+test_ltr_units_between_hebrew_parentheticals (test_multi_word.MultiWordTests.test_ltr_units_between_hebrew_parentheticals) ... ok
+test_manifest_deletion_keeps_remaining_ids_and_checks_missing_files (test_multi_word.MultiWordTests.test_manifest_deletion_keeps_remaining_ids_and_checks_missing_files) ... ok
+test_media_namespacing (test_multi_word.MultiWordTests.test_media_namespacing) ... ok
+test_mixed_first_answer_label (test_multi_word.MultiWordTests.test_mixed_first_answer_label) ... ok
+test_mixed_parentheses_do_not_enter_english_isolates (test_multi_word.MultiWordTests.test_mixed_parentheses_do_not_enter_english_isolates) ... ok
+test_new_chapter_standard_headings_and_template (test_multi_word.MultiWordTests.test_new_chapter_standard_headings_and_template) ... ok
+test_numbers_inside_solution_sentences_are_not_part_labels (test_multi_word.MultiWordTests.test_numbers_inside_solution_sentences_are_not_part_labels) ... ok
+test_parenthesis_boundary_preserves_subscript (test_multi_word.MultiWordTests.test_parenthesis_boundary_preserves_subscript) ... ok
+test_real_conversion_matches_combined_and_includes_added_question (test_multi_word.MultiWordTests.test_real_conversion_matches_combined_and_includes_added_question) ... ok
+test_state_space_matrix_and_vector_dimensions (test_multi_word.MultiWordTests.test_state_space_matrix_and_vector_dimensions) ... ok
+test_time_limit_symbol_order_and_ltr_isolation (test_multi_word.MultiWordTests.test_time_limit_symbol_order_and_ltr_isolation) ... ok
+test_visual_identity_follows_question_when_renumbered (test_multi_word.MultiWordTests.test_visual_identity_follows_question_when_renumbered) ... ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 0.694s
+
+OK
+Comparison: 88 existing exercises identical including image contents; 4.1.14 punctuation only; 3.1.6 added. Five Word files match uploaded bytes.
+Relevant Word pages and static previews inspected; actual Chromium / MathJax preview unavailable. No full visual audit or mathematical review. Not published.
