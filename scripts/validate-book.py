@@ -300,6 +300,43 @@ for exercise in exercises:
         if "word-picture-3-1-6.png" not in question:
             errors.append("3.1.6: missing correctly oriented Word picture")
 
+    if exercise.get("contentKey") == "new:2.2.5" and "בצק לחלות" in question:
+        # Validate the four main parts independently of the five bullets in ב.
+        class DoughParts(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.stack = []
+                self.parts = []
+                self.images = []
+                self.tables = []
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if tag in {"ol", "ul"}:
+                    self.stack.append(tag)
+                elif tag == "li" and self.stack == ["ol"]:
+                    self.parts.append(0)
+                elif tag == "img":
+                    self.images.append((len(self.parts), attrs.get("src", "")))
+                elif tag == "table":
+                    self.tables.append(len(self.parts))
+            def handle_endtag(self, tag):
+                if tag in {"ol", "ul"} and self.stack:
+                    self.stack.pop()
+        qp, sp = DoughParts(), DoughParts()
+        qp.feed(question)
+        sp.feed(solution)
+        if (source_part_labels != list("אבגד") or source_part_scheme != "hebrew"
+                or len(qp.parts) != 4 or len(sp.parts) != 4
+                or question.count('class="word-list-hebrew"') != 1
+                or solution.count('class="word-list-hebrew"') != 1):
+            errors.append("New 2.2.5: four matching Hebrew question and solution parts required")
+        if (qp.images != [(0, "media/chapter-2-image12.png")]
+                or sp.images != [(3, "media/chapter-2-image13.png"),
+                                 (4, "media/chapter-2-image14.png"),
+                                 (4, "media/chapter-2-image15.png")]):
+            errors.append("New 2.2.5: missing or misplaced Word diagrams")
+        if sp.tables != [1] or len(re.findall(r"<tr\b", solution)) != 5:
+            errors.append("New 2.2.5: variable table missing or incomplete")
     if exercise.get("contentKey", number) == "2.2.5":
         if "word-list-hebrew" not in question:
             errors.append("Question 2.2.5 must preserve its Hebrew א, ב, ג, ד list from Word")

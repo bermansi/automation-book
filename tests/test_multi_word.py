@@ -379,6 +379,28 @@ class MultiWordTests(unittest.TestCase):
         self.assertEqual(structure.questions[0].part_labels, ['א', 'ב'])
         self.assertEqual(structure.questions[0].solution_part_layout, 'word-list')
 
+    def test_mixed_first_question_label_with_collected_word_answers(self):
+        # A real Hebrew א item followed by manually typed ב, ג, ד.
+        input_rows = [
+            ("2.2.5 שאלה לדוגמה", None), ("סעיף ראשון", "17"),
+            ("ב. סעיף שני", None), ("ג. סעיף שלישי", None),
+            ("ד. סעיף רביעי", None), ("פתרון", None),
+            ("תשובה ראשונה", "18"), ("תשובה שנייה", "18"),
+            ("תשובה שלישית", "18"), ("תשובה רביעית", "18"),
+        ]
+        records = [BUILDER.ParagraphRecord(i, i, paragraph(value), value, "",
+                                          num_id, 0 if num_id else None)
+                   for i, (value, num_id) in enumerate(input_rows)]
+        q = BUILDER.QuestionRecord("2.2.5", "2", "2.2", "", 0, "test")
+        fmt = {("17", 0): "hebrew1", ("18", 0): "hebrew1"}
+        BUILDER.configure_single_solution_parts(q, records, 5, 10, fmt)
+        self.assertEqual(q.part_labels, list("אבגד"))
+        self.assertEqual(q.solution_part_layout, "word-list")
+        # Do not accept literal ב–ד when the first automatic item is absent.
+        records[1].num_id = None
+        with self.assertRaisesRegex(SystemExit, "Non-sequential question part labels"):
+            BUILDER.configure_single_solution_parts(q, records, 5, 10, fmt)
+
     def test_media_namespacing(self):
         results = []
         for number in '12345':

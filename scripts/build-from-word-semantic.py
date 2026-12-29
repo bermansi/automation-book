@@ -385,6 +385,21 @@ def configure_single_solution_parts(
         records[question.paragraph_index + 1:solution_index])
     if not candidates and literal_scheme in {"hebrew", "numeric"} and len(literal_labels) >= 2:
         count = len(literal_labels)
+        # A mixed list can start with an actual Word list item and continue
+        # with manually typed labels. Accept it only if the singleton is
+        # before the literal labels, and they form the exact remaining sequence.
+        if literal_labels == sequential_labels(literal_scheme, count + 1)[1:]:
+            matching_first = [
+                items[0] for items in question_groups.values()
+                if len(items) == 1
+                and label_scheme(numbering_formats.get((items[0].num_id, 0))) == literal_scheme
+            ]
+            if (len(matching_first) == 1
+                    and matching_first[0].paragraph_index < next(
+                        record.paragraph_index for record in records[question.paragraph_index + 1:solution_index]
+                        if explicit_part_labels([record])[1])):
+                literal_labels = sequential_labels(literal_scheme, count + 1)
+                count += 1
         if literal_labels != sequential_labels(literal_scheme, count):
             raise SystemExit(f"Non-sequential question part labels in {question.id}: {literal_labels}")
         if explicit_scheme in {"hebrew", "numeric"} and explicit_labels == sequential_labels(explicit_scheme, count):
@@ -1295,6 +1310,50 @@ def postprocess_exercise_html(exercises: List[dict]) -> None:
                 paragraph.insert_after(image_paragraph)
                 paragraph.insert_after("\n")
                 exercise["questionHtml"] = str(soup)
+        if exercise.get("contentKey") == "new:2.2.5" and "בצק לחלות" in exercise["questionHtml"]:
+            # Word mixes one actual list item with three literal labels.
+            # Combine them into a single RTL list, without changing text.
+            q = BeautifulSoup(exercise["questionHtml"], "html.parser")
+            qmain = q.find("ol", class_="word-list-hebrew", recursive=False)
+            if qmain is None or len(qmain.find_all("li", recursive=False)) != 1:
+                raise SystemExit("Unexpected first question part in 2.2.5")
+            for label in "בגד":
+                matches = [p for p in q.find_all("p", recursive=False)
+                           if re.match(rf"^{label}\.\s+", p.get_text())]
+                if len(matches) != 1 or not isinstance(matches[0].contents[0], NavigableString):
+                    raise SystemExit(f"Unexpected question part {label} in 2.2.5")
+                para = matches[0]
+                para.contents[0].replace_with(re.sub(rf"^{label}\.\s+", "", str(para.contents[0]), count=1))
+                item = q.new_tag("li", dir="rtl")
+                item.append(para.extract())
+                qmain.append(item)
+            exercise["questionHtml"] = str(q).strip()
+
+            # Four discontinuous Word list items are the four answer headings.
+            # Attach each table, explanation and diagram to its own answer.
+            a = BeautifulSoup(exercise["solutionHtml"], "html.parser")
+            heads = a.find_all("ol", class_="word-list-hebrew", recursive=False)
+            if ([head.get("start", "1") for head in heads] != ["1", "2", "3", "4"]
+                    or any(len(head.find_all("li", recursive=False)) != 1 for head in heads)):
+                raise SystemExit("Unexpected answer list structure for 2.2.5")
+            for index, head in enumerate(heads):
+                item = head.find("li", recursive=False)
+                for node in list(head.next_siblings):
+                    if index + 1 < len(heads) and node is heads[index + 1]:
+                        break
+                    if isinstance(node, Tag):
+                        item.append(node.extract())
+                # Put the Word diagram immediately before its accompanying text.
+                for para in item.find_all("p", recursive=False):
+                    if para.find("img", recursive=False) and para.get_text(strip=True):
+                        img = para.find("img", recursive=False)
+                        pic = a.new_tag("p", dir="rtl")
+                        pic.append(img.extract())
+                        para.insert_before(pic)
+                if index:
+                    heads[0].append(item.extract())
+                    head.decompose()
+            exercise["solutionHtml"] = str(a).strip()
         if exercise["number"] == "3.1.6" and "סופרנובה" in exercise["questionHtml"]:
             # The Word has two Hebrew parts and two numeric subparts of ב.
             # Nest the numeric list under ב in both question and solution,
